@@ -36,6 +36,7 @@ type System struct {
 	Inode     func(path string) (dev, ino uint64, ok bool)
 	PortInUse func(port int, proto string) bool
 	DiskUsage func(path string) (free, total uint64, err error)
+	Inodes    func(path string) (free, total uint64, err error)
 }
 
 // RealSystem returns a System backed by the running machine.
@@ -84,6 +85,7 @@ func RealSystem() System {
 		},
 		PortInUse: portInUse,
 		DiskUsage: diskUsage,
+		Inodes:    inodeUsage,
 	}
 }
 
@@ -184,6 +186,10 @@ type Facts struct {
 	UnprivPortStart int // net.ipv4.ip_unprivileged_port_start, 0 when unknown
 
 	DiskFree, DiskTotal uint64
+	// InodesFree and InodesTotal are 0 where the filesystem doesn't have a
+	// fixed number of inodes (btrfs, ZFS).
+	InodesFree, InodesTotal uint64
+	DiskPath, InodePath     string // where the numbers above were measured
 
 	PortInUse func(port int, proto string) bool
 	Exists    func(path string) bool
@@ -195,13 +201,25 @@ type Facts struct {
 
 // DockerInfo holds the parts of `docker info` the checks use.
 type DockerInfo struct {
-	ServerVersion   string   `json:"ServerVersion"`
-	OperatingSystem string   `json:"OperatingSystem"`
-	DockerRootDir   string   `json:"DockerRootDir"`
-	SecurityOptions []string `json:"SecurityOptions"`
-	ServerErrors    []string `json:"ServerErrors"`
-	Architecture    string   `json:"Architecture"`
-	Warnings        []string `json:"Warnings"`
+	ServerVersion   string     `json:"ServerVersion"`
+	OperatingSystem string     `json:"OperatingSystem"`
+	DockerRootDir   string     `json:"DockerRootDir"`
+	SecurityOptions []string   `json:"SecurityOptions"`
+	ServerErrors    []string   `json:"ServerErrors"`
+	Architecture    string     `json:"Architecture"`
+	Warnings        []string   `json:"Warnings"`
+	DriverStatus    [][]string `json:"DriverStatus"`
+}
+
+// containerdStore reports whether images live in containerd's snapshotter
+// (under /var/lib/containerd) rather than in Docker's own data root.
+func (i *DockerInfo) containerdStore() bool {
+	for _, kv := range i.DriverStatus {
+		if len(kv) == 2 && kv[0] == "driver-type" && strings.Contains(kv[1], "containerd.snapshotter") {
+			return true
+		}
+	}
+	return false
 }
 
 // Rootless reports whether the daemon runs in rootless mode.
@@ -475,11 +493,7 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		if data, err := sys.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
 			f.UnprivPortStart, _ = strconv.Atoi(strings.TrimSpace(string(data)))
 		}
-		if f.Info != nil && f.Info.DockerRootDir != "" && sys.DiskUsage != nil {
-			if free, total, err := sys.DiskUsage(f.Info.DockerRootDir); err == nil {
-				f.DiskFree, f.DiskTotal = free, total
-			}
-		}
+		gatherStorage(sys, f)
 	}
 	return f
 }
@@ -808,4 +822,30 @@ func desktopSharedDirs(sys System) ([]string, bool) {
 		}
 	}
 	return defaultSharedDirs, false
+}
+
+// gatherStorage measures free space and inodes where Docker keeps its data:
+// the data root, and containerd's root when images live in its snapshotter.
+// When they are on different filesystems, the tighter one counts.
+func gatherStorage(sys System, f *Facts) {
+	if f.Info == nil || f.Info.DockerRootDir == "" {
+		return
+	}
+	roots := []string{f.Info.DockerRootDir}
+	if f.Info.containerdStore() && (sys.Exists == nil || sys.Exists("/var/lib/containerd")) {
+		roots = append(roots, "/var/lib/containerd")
+	}
+	for _, root := range roots {
+		if sys.DiskUsage != nil {
+			if free, total, err := sys.DiskUsage(root); err == nil && total > 0 && (f.DiskTotal == 0 || free < f.DiskFree) {
+				f.DiskFree, f.DiskTotal, f.DiskPath = free, total, root
+			}
+		}
+		if sys.Inodes != nil {
+			if free, total, err := sys.Inodes(root); err == nil && total > 0 &&
+				(f.InodesTotal == 0 || float64(free)/float64(total) < float64(f.InodesFree)/float64(f.InodesTotal)) {
+				f.InodesFree, f.InodesTotal, f.InodePath = free, total, root
+			}
+		}
+	}
 }
