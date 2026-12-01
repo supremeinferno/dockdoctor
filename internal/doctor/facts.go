@@ -148,12 +148,14 @@ type Facts struct {
 	IPForward string      // net.ipv4.ip_forward on a Linux host, "" when unknown
 	Deep      *DeepResult // set only by GatherDeep (--deep)
 
-	VPNIfaces []string         // VPN/tunnel interfaces that are up (Linux)
-	Root      bool             // dockdoctor runs as root, so it could read the firewall
-	NftRead   bool             // the nftables ruleset was read
-	NftChains []NftChain       // base chains of the nftables ruleset
-	Emulated  map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
-	LogSize   map[string]int64 // container log file sizes, by container name, when readable
+	VPNIfaces []string   // VPN/tunnel interfaces that are up (Linux)
+	Root      bool       // dockdoctor runs as root, so it could read the firewall
+	NftRead   bool       // the nftables ruleset was read
+	NftChains []NftChain // base chains of the nftables ruleset
+
+	DockerBootState string           // `systemctl is-enabled docker` on Linux: enabled, disabled, masked…; "" when unknown
+	Emulated        map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
+	LogSize         map[string]int64 // container log file sizes, by container name, when readable
 
 	ComposeFiles    []string
 	Project         *Project
@@ -259,6 +261,7 @@ type Service struct {
 	Image      string             `json:"image"`
 	Platform   string             `json:"platform"`
 	User       string             `json:"user"`
+	Restart    string             `json:"restart"`
 	Env        map[string]*string `json:"environment"`
 	Ports      []Port             `json:"ports"`
 	Volumes    []Volume           `json:"volumes"`
@@ -415,6 +418,10 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		}
 		if f.Info != nil {
 			gatherVPN(ctx, sys, f)
+			if _, err := sys.LookPath("systemctl"); err == nil && !f.Info.Rootless() && !f.snapDocker() {
+				out, _, _ := sys.Run(ctx, "systemctl", "is-enabled", "docker")
+				f.DockerBootState = strings.TrimSpace(firstLine(out))
+			}
 		}
 		if data, err := sys.ReadFile("/proc/sys/net/ipv4/ip_forward"); err == nil {
 			f.IPForward = strings.TrimSpace(string(data))
