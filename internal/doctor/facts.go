@@ -201,6 +201,7 @@ type DockerInfo struct {
 	SecurityOptions []string `json:"SecurityOptions"`
 	ServerErrors    []string `json:"ServerErrors"`
 	Architecture    string   `json:"Architecture"`
+	Warnings        []string `json:"Warnings"`
 }
 
 // Rootless reports whether the daemon runs in rootless mode.
