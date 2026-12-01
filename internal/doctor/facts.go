@@ -610,6 +610,10 @@ func gatherImages(ctx context.Context, sys System, f *Facts) {
 	}
 	for _, c := range f.Containers {
 		add(c.Image)
+		// and what its tag points to now, to notice a newer pull
+		if ref := c.Config.Image; ref != "" && !strings.HasPrefix(ref, "sha256:") {
+			add(imageRef(ref))
+		}
 	}
 	if f.Project != nil {
 		for _, name := range sortedServices(f.Project) {

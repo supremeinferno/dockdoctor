@@ -139,3 +139,24 @@ jobs:
           "$GITHUB_WORKSPACE/dockdoctor" -json > nfs.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("nfs.json"))["findings"] if x["check"]=="network-db"]; assert f and "NFS" in f[0]["title"], f; print("network-db finding:", f[0]["title"])'
           sudo umount /mnt/nas
+      - name: Stale image after a pull, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/stale" && cd "$RUNNER_TEMP/stale"
+          docker pull -q busybox:1.36 && docker pull -q busybox:1.37
+          printf 'services:\n  web:\n    image: busybox:1.36\n    command: sleep 300\n    restart: unless-stopped\n' > compose.yaml
+          docker compose up -d
+          # "a newer image was pulled": the tag now points somewhere else
+          docker tag busybox:1.37 busybox:1.36
+          "$GITHUB_WORKSPACE/dockdoctor" -json > stale.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("stale.json"))["findings"] if x["check"] == "stale-images"]
+          assert f and "stale-web-1" in f[0]["title"], f
+          print("stale finding:", f[0]["title"])
+          open("fix.sh", "w").write("\n".join(l for l in f[0]["fix"] if not l.startswith("#")) + "\n")
+          PY
+          cat fix.sh && bash -e fix.sh
+          "$GITHUB_WORKSPACE/dockdoctor" -json > stale-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("stale-fixed.json"))["findings"] if x["check"]=="stale-images"]; assert not f, f; print("after the suggested fix: no finding")'
+          docker compose down
