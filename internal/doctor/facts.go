@@ -33,6 +33,7 @@ type System struct {
 	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
 	Euid      func() int
 	FSType    func(path string) string // "nfs", "smb" for network file systems, else ""
+	Inode     func(path string) (dev, ino uint64, ok bool)
 	PortInUse func(port int, proto string) bool
 	DiskUsage func(path string) (free, total uint64, err error)
 }
@@ -72,6 +73,7 @@ func RealSystem() System {
 		Owner:  fileOwner,
 		Euid:   os.Geteuid,
 		FSType: networkFSType,
+		Inode:  fileInode,
 		IsDir: func(path string) bool {
 			info, err := os.Stat(path)
 			return err == nil && info.IsDir()
@@ -147,6 +149,10 @@ type Facts struct {
 	// or bind mounts whose #! line ends in a carriage return.
 	CRLFScripts map[string][]string
 
+	// FileMounts are the single-file bind mounts of running containers that
+	// could be compared with what the container sees (Linux, needs root).
+	FileMounts []FileMount
+
 	// Docker Desktop for Mac: folders it may bind-mount, and whether they came
 	// from its settings file (false means the documented defaults).
 	SharedDirs         []string
@@ -218,7 +224,13 @@ type Container struct {
 		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
+	Mounts []struct {
+		Type        string `json:"Type"`
+		Source      string `json:"Source"`
+		Destination string `json:"Destination"`
+	} `json:"Mounts"`
 	State struct {
+		Pid        int    `json:"Pid"`
 		Status     string `json:"Status"`
 		Running    bool   `json:"Running"`
 		Restarting bool   `json:"Restarting"`
@@ -443,6 +455,7 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		}
 		if f.Info != nil {
 			gatherVPN(ctx, sys, f)
+			gatherFileMounts(sys, f)
 			if _, err := sys.LookPath("systemctl"); err == nil && !f.Info.Rootless() && !f.snapDocker() {
 				out, _, _ := sys.Run(ctx, "systemctl", "is-enabled", "docker")
 				f.DockerBootState = strings.TrimSpace(firstLine(out))
