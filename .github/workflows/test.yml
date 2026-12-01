@@ -59,3 +59,19 @@ jobs:
           assert "ownership" in checks, checks
           print("ownership finding:", checks["ownership"]["title"])
           PY
+      - name: Subnet overlap check on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          # a "LAN" on a dummy interface, and a Docker network that swallows it
+          sudo ip link add dd-lan type dummy
+          sudo ip addr add 172.30.5.1/24 dev dd-lan
+          sudo ip link set dd-lan up
+          docker network create --subnet 172.30.0.0/16 dd-overlap
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > subnets.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("subnets.json"))["findings"] if x["check"] == "subnets"]
+          assert f and "dd-overlap" in f[0]["title"] and "172.30.5.0/24" in f[0]["title"], f
+          print("subnets finding:", f[0]["title"])
+          PY

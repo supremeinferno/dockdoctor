@@ -135,6 +135,8 @@ type Facts struct {
 	Containers []Container
 
 	Images   map[string]ImageInfo // by image ID and by every repo tag
+	Networks []DockerNetwork      // Docker networks and their subnets
+	Routes   []HostRoute          // the host's routes (Linux), from every routing table
 	Emulated map[string]bool      // architectures the host kernel can emulate (binfmt_misc)
 	LogSize  map[string]int64     // container log file sizes, by container name, when readable
 
@@ -377,6 +379,7 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 	}
 	gatherProject(ctx, sys, f, composeFiles)
 	if f.Info != nil {
+		gatherNetworks(ctx, sys, f)
 		gatherImages(ctx, sys, f)
 		gatherLogSizes(sys, f)
 	}
@@ -626,4 +629,70 @@ func normArch(a string) string {
 		return "386"
 	}
 	return strings.ToLower(a)
+}
+
+// DockerNetwork is a Docker network and the subnets it hands out.
+type DockerNetwork struct {
+	ID      string
+	Name    string
+	Bridge  string // host interface, for bridge networks
+	Subnets []string
+}
+
+// HostRoute is one route from `ip -j route show table all`.
+type HostRoute struct {
+	Dst   string `json:"dst"`
+	Dev   string `json:"dev"`
+	Table string `json:"table"`
+	Type  string `json:"type"`
+}
+
+func gatherNetworks(ctx context.Context, sys System, f *Facts) {
+	if out, _, err := sys.Run(ctx, "docker", "network", "ls", "-q"); err == nil {
+		if ids := strings.Fields(out); len(ids) > 0 {
+			if out, _, err := sys.Run(ctx, "docker", append([]string{"network", "inspect"}, ids...)...); err == nil {
+				var raw []struct {
+					ID      string            `json:"Id"`
+					Name    string            `json:"Name"`
+					Driver  string            `json:"Driver"`
+					Options map[string]string `json:"Options"`
+					IPAM    struct {
+						Config []struct {
+							Subnet string `json:"Subnet"`
+						} `json:"Config"`
+					} `json:"IPAM"`
+				}
+				if json.Unmarshal([]byte(out), &raw) == nil {
+					for _, n := range raw {
+						dn := DockerNetwork{ID: n.ID, Name: n.Name}
+						if n.Driver == "bridge" {
+							dn.Bridge = n.Options["com.docker.network.bridge.name"]
+							if dn.Bridge == "" && len(n.ID) >= 12 {
+								dn.Bridge = "br-" + n.ID[:12]
+							}
+						}
+						for _, c := range n.IPAM.Config {
+							if c.Subnet != "" {
+								dn.Subnets = append(dn.Subnets, c.Subnet)
+							}
+						}
+						f.Networks = append(f.Networks, dn)
+					}
+				}
+			}
+		}
+	}
+	if sys.GOOS != "linux" {
+		return
+	}
+	for _, family := range []string{"-4", "-6"} {
+		out, _, err := sys.Run(ctx, "ip", "-j", family, "route", "show", "table", "all")
+		if err != nil {
+			continue
+		}
+		var routes []HostRoute
+		if json.Unmarshal([]byte(out), &routes) == nil {
+			f.Routes = append(f.Routes, routes...)
+		}
+	}
 }

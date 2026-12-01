@@ -52,6 +52,7 @@ var Checks = []Check{
 	{"ports", "Published ports free", checkPorts},
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
 	{"ownership", "Bind mounts writable by the app's user", checkOwnership},
+	{"subnets", "Docker networks don't overlap host networks", checkSubnets},
 	{"rootless-ports", "Rootless Docker can bind its ports", checkRootlessPorts},
 }
 
