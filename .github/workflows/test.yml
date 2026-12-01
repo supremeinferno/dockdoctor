@@ -46,3 +46,16 @@ jobs:
           print("logs finding:", checks["logs"]["title"])
           print("arch finding:", checks.get("arch", {}).get("title", "none (no arm64 emulation on this runner)"))
           PY
+      - name: Ownership check on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p /tmp/owncheck && cd /tmp/owncheck
+          sudo mkdir -p config && sudo chown root:root config
+          printf 'services:\n  app:\n    image: busybox:1.36\n    environment:\n      PUID: "1000"\n      PGID: "1000"\n    volumes:\n      - ./config:/config\n' > compose.yaml
+          "$GITHUB_WORKSPACE/dockdoctor" -json > report.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          checks = {f["check"]: f for f in json.load(open("report.json"))["findings"]}
+          assert "ownership" in checks, checks
+          print("ownership finding:", checks["ownership"]["title"])
+          PY

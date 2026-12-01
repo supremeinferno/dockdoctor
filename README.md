@@ -122,6 +122,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **host.docker.internal** | Defined by Docker Desktop, not by Docker Engine on Linux, unless you add `host-gateway` |
 | **Ports free** | Finds what already holds a port before the container fails with `address already in use` |
 | **Bind mount sources** | A missing `./config.yml` becomes an empty root-owned *directory*, and stays one after the next failed start |
+| **Folder ownership** | A bind-mounted folder owned by root while the app runs as `PUID`/`user:` 1000 ends in `permission denied` |
 | **Rootless ports** | Rootless Docker can't publish ports below 1024 without a sysctl |
 
 Every check comes from a problem people actually ran into and asked about.
