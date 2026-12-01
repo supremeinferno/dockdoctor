@@ -125,3 +125,17 @@ jobs:
           python3 -c 'import json; f=[x for x in json.load(open("boot.json"))["findings"] if x["check"]=="boot"]; assert any("reboot" in x["title"] for x in f), f; print("boot finding:", f[0]["title"])'
           "$GITHUB_WORKSPACE/dockdoctor" -json > boot-ok.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("boot-ok.json"))["findings"] if x["check"]=="boot" and "reboot" in x["title"]]; assert not f, f; print("enabled again: no finding")'
+      - name: Database on an NFS share, on a real host
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -yq nfs-kernel-server >/dev/null
+          sudo mkdir -p /srv/nfs/pgdata /mnt/nas
+          echo '/srv/nfs 127.0.0.1(rw,sync,no_subtree_check,no_root_squash)' | sudo tee /etc/exports >/dev/null
+          sudo exportfs -ra && sudo systemctl restart nfs-kernel-server
+          sudo mount -t nfs 127.0.0.1:/srv/nfs /mnt/nas
+          stat -f -c 'mounted %T' /mnt/nas/pgdata
+          mkdir -p "$RUNNER_TEMP/nfscheck" && cd "$RUNNER_TEMP/nfscheck"
+          printf 'services:\n  db:\n    image: postgres:17\n    restart: unless-stopped\n    volumes:\n      - /mnt/nas/pgdata:/var/lib/postgresql/data\n' > compose.yaml
+          "$GITHUB_WORKSPACE/dockdoctor" -json > nfs.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("nfs.json"))["findings"] if x["check"]=="network-db"]; assert f and "NFS" in f[0]["title"], f; print("network-db finding:", f[0]["title"])'
+          sudo umount /mnt/nas
