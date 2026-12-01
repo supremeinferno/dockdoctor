@@ -240,25 +240,66 @@ func checkDisk(f *Facts) ([]Finding, bool) {
 	if !f.daemonUp() || f.DiskTotal == 0 {
 		return nil, false
 	}
+	var findings []Finding
 	pct := float64(f.DiskFree) / float64(f.DiskTotal) * 100
-	if f.DiskFree >= 5*gib && pct >= 10 {
-		return nil, true
+	if f.DiskFree < 5*gib || pct < 10 {
+		fd := Finding{
+			Severity: Warn,
+			Title:    fmt.Sprintf("Low disk space for Docker: %.1f GiB free (%.0f%%)", float64(f.DiskFree)/gib, pct),
+			Why:      "Docker keeps images, containers and volumes in " + f.storagePath(f.DiskPath) + ". When it fills up, pulls fail, databases crash and containers can't write their logs.",
+			Fix: []string{
+				"docker system df                 # see what uses the space",
+				"docker image prune -a            # remove images no container uses",
+				"docker builder prune             # remove the build cache",
+			},
+			Docs: "https://docs.docker.com/engine/manage-resources/pruning/",
+		}
+		if n := len(f.unboundedLogContainers()); n > 0 {
+			fd.Fix = append(fd.Fix, fmt.Sprintf("# and limit log size: %s no limit (see the logs finding)", pluralVerb(n, "container has", "containers have")))
+		}
+		findings = append(findings, fd)
 	}
-	fd := Finding{
-		Severity: Warn,
-		Title:    fmt.Sprintf("Low disk space for Docker: %.1f GiB free (%.0f%%)", float64(f.DiskFree)/gib, pct),
-		Why:      "Docker keeps images, containers and volumes in " + f.Info.DockerRootDir + ". When it fills up, pulls fail, databases crash and containers can't write their logs.",
+	if fd, ok := f.inodeFinding(); ok {
+		findings = append(findings, fd)
+	}
+	return findings, true
+}
+
+func (f *Facts) storagePath(measured string) string {
+	if measured != "" {
+		return measured
+	}
+	return f.Info.DockerRootDir
+}
+
+// inodeFinding reports a filesystem that runs out of inodes before it runs
+// out of space. Image layers are mostly small files, so on ext4 Docker can
+// hit "no space left on device" while df -h still shows plenty free.
+func (f *Facts) inodeFinding() (Finding, bool) {
+	if f.InodesTotal == 0 {
+		return Finding{}, false
+	}
+	pct := float64(f.InodesFree) / float64(f.InodesTotal) * 100
+	if pct >= 10 {
+		return Finding{}, false
+	}
+	sev := Warn
+	if pct < 2 {
+		sev = Fail
+	}
+	root := f.storagePath(f.InodePath)
+	return Finding{
+		Severity: sev,
+		Title:    fmt.Sprintf("Docker's filesystem is running out of inodes: %d of %d free (%.1f%%)", f.InodesFree, f.InodesTotal, pct),
+		Why:      "Every file takes an inode, and the filesystem holding " + root + " has a fixed number of them. Image layers and build caches are mostly small files, so they can run out while there's still free space: Docker then fails with \"no space left on device\" although df -h shows room.",
 		Fix: []string{
-			"docker system df                 # see what uses the space",
+			"df -i " + shellQuote(root) + "             # IUse% near 100%",
 			"docker image prune -a            # remove images no container uses",
 			"docker builder prune             # remove the build cache",
+			"# for good: a filesystem with more inodes (mkfs.ext4 -i 8192) or one without a fixed count (XFS, btrfs)",
 		},
 		Docs: "https://docs.docker.com/engine/manage-resources/pruning/",
-	}
-	if n := len(f.unboundedLogContainers()); n > 0 {
-		fd.Fix = append(fd.Fix, fmt.Sprintf("# and limit log size: %s no limit (see the logs finding)", pluralVerb(n, "container has", "containers have")))
-	}
-	return []Finding{fd}, true
+	}, true
 }
 
 func pluralVerb(n int, one, many string) string {
