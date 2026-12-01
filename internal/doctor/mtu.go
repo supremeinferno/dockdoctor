@@ -65,6 +65,7 @@ func checkMTU(f *Facts) ([]Finding, bool) {
 			"sudo systemctl restart docker",
 			"# networks keep the MTU they were created with: recreate them",
 			"docker compose down && docker compose up -d",
+			"# networks made with docker network create: rm and create them again",
 		},
 		Docs: "https://docs.docker.com/engine/network/drivers/bridge/#options",
 	}}, true
