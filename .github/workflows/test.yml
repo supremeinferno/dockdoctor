@@ -98,7 +98,7 @@ jobs:
           # a fake mesh VPN: interface wt0 and its own forward chain that drops by default
           sudo ip link add wt0 type dummy && sudo ip link set wt0 up
           sudo nft add table ip vpntest
-          sudo nft add chain ip vpntest fwd '{ type filter hook forward priority 0; policy drop; }'
+          sudo nft add chain ip vpntest vpnfwd '{ type filter hook forward priority 0; policy drop; }'
           docker run -d --name vpnweb -p 18080:80 busybox:1.36 httpd -f -p 80
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/dockdoctor" -json > vpn-user.json || [ $? -eq 1 ]
