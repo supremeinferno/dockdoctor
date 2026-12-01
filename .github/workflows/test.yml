@@ -346,3 +346,27 @@ jobs:
           docker compose up -d
           test "$(docker inspect app-web-1 --format '{{range .Config.Env}}{{.}} {{end}}' | grep -o 'CLIENT=.')" = CLIENT=a && echo "client-a's container was left alone"
           docker compose down; cd ../../client-a/app && docker compose down
+      - name: Database published on every address, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/exposeddb" && cd "$RUNNER_TEMP/exposeddb"
+          ip=$(ip -4 -j route get 1.1.1.1 | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["prefsrc"])')
+          printf 'services:\n  cache:\n    image: redis:7\n    restart: unless-stopped\n    ports:\n      - "6379:6379"\n' > compose.yaml
+          docker compose up -d && sleep 2
+          echo "redis on the host's network address $ip: $(docker run --rm --network host redis:7 redis-cli -h $ip ping)"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > db.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("db.json"))["findings"] if x["check"] == "exposed-db"]
+          assert f and "cache (redis, port 6379)" in f[0]["title"], f
+          print("exposed-db finding:", f[0]["title"])
+          print("suggested:", f[0]["fix"][3].strip())
+          open("port.txt", "w").write(f[0]["fix"][3].strip().strip("- ").strip('"'))
+          PY
+          printf 'services:\n  cache:\n    image: redis:7\n    restart: unless-stopped\n    ports:\n      - "%s"\n' "$(cat port.txt)" > compose.yaml
+          docker compose up -d && sleep 2
+          echo "localhost: $(docker run --rm --network host redis:7 redis-cli -h 127.0.0.1 ping)"
+          ! docker run --rm --network host redis:7 redis-cli -h $ip ping 2>&1 | grep -q PONG && echo "$ip: refused"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > db-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("db-fixed.json"))["findings"] if x["check"]=="exposed-db"]; assert not f, f; print("after the suggested fix: no finding")'
+          docker compose down
