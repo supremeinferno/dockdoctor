@@ -132,6 +132,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Docker Desktop file sharing** | On a Mac, a bind mount outside Settings → Resources → File sharing (`/opt`, `/usr/local`…) fails with `mounts denied` |
 | **VPN firewalls** | NetBird/Tailscale/WireGuard forward rules see the container's address after Docker's DNAT and drop it, so ports work on the LAN but time out over the VPN (run with `sudo` to check the nftables rules) |
 | **Inside a container** (`-deep`) | DNS that doesn't resolve (a `127.0.0.53` stub leaking in) or no outbound internet at all |
+| **Databases on NFS/SMB** | Postgres, MySQL or a SQLite app (Sonarr, Jellyfin, Vaultwarden…) with its data on a network share: `database is locked`, lost writes, corruption |
 | **Rootless ports** | Rootless Docker can't publish ports below 1024 without a sysctl |
 
 Every check comes from a problem people actually ran into and asked about.

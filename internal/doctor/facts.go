@@ -32,6 +32,7 @@ type System struct {
 	IsDir     func(path string) bool
 	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
 	Euid      func() int
+	FSType    func(path string) string // "nfs", "smb" for network file systems, else ""
 	PortInUse func(port int, proto string) bool
 	DiskUsage func(path string) (free, total uint64, err error)
 }
@@ -68,8 +69,9 @@ func RealSystem() System {
 			}
 			return info.Size(), nil
 		},
-		Owner: fileOwner,
-		Euid:  os.Geteuid,
+		Owner:  fileOwner,
+		Euid:   os.Geteuid,
+		FSType: networkFSType,
 		IsDir: func(path string) bool {
 			info, err := os.Stat(path)
 			return err == nil && info.IsDir()
@@ -172,6 +174,7 @@ type Facts struct {
 	IsDir     func(path string) bool
 	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
 	Euid      func() int
+	FSType    func(path string) string // "nfs", "smb" for network file systems, else ""
 }
 
 // DockerInfo holds the parts of `docker info` the checks use.
@@ -392,7 +395,7 @@ var composeFileNames = []string{"compose.yaml", "compose.yml", "docker-compose.y
 // Gather collects facts. composeFiles may be empty, in which case a Compose
 // file in sys.Dir is used when there is one.
 func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
-	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir, Owner: sys.Owner}
+	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir, Owner: sys.Owner, FSType: sys.FSType}
 
 	path, err := sys.LookPath("docker")
 	if err != nil {

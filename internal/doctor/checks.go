@@ -55,6 +55,7 @@ var Checks = []Check{
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
 	{"ownership", "Bind mounts writable by the app's user", checkOwnership},
 	{"file-sharing", "Bind mounts inside Docker Desktop's File sharing", checkFileSharing},
+	{"network-db", "Databases not on NFS/SMB shares", checkNetworkDB},
 	{"subnets", "Docker networks don't overlap host networks", checkSubnets},
 	{"vpn-forward", "VPN firewall lets traffic reach containers", checkVPN},
 	{"rootless-ports", "Rootless Docker can bind its ports", checkRootlessPorts},
