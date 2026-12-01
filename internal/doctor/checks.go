@@ -45,6 +45,7 @@ var Checks = []Check{
 	{"restarts", "No containers in a restart loop", checkRestarts},
 	{"boot", "Containers come back after a reboot", checkBoot},
 	{"arch", "Images built for this CPU", checkArch},
+	{"stale-images", "Containers run the image their tag points to", checkStaleImages},
 	{"health", "No unhealthy containers", checkHealth},
 	{"ufw", "Published ports not hidden from UFW", checkUFW},
 	{"compose-file", "Compose file valid", checkComposeFile},

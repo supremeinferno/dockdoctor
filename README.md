@@ -119,6 +119,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Back after a reboot** | Docker not enabled at boot, or services without a `restart:` policy, so nothing comes back after a reboot or a crash |
 | **Restart loops and OOM kills** | Explains the exit code (127 = command not found, 137 = killed, 139 = wrong architecture…) |
 | **CPU architecture** | An `amd64`-only image on a Raspberry Pi or ARM VPS dies with `exec format error`, or runs slowly under emulation |
+| **Old image after a pull** | `docker compose pull` moved the tag, but the container still runs the old image until it's created again; a restart isn't enough |
 | **Unhealthy containers** | Shows the healthcheck's last output, the reason `service_healthy` dependents never start |
 | **UFW bypass** | Docker's iptables rules sit in front of UFW, so `ufw deny` doesn't protect published ports |
 | **Compose file valid** | Shows Compose's own error |
