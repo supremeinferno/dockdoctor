@@ -116,6 +116,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Compose v2** | The old `docker-compose` v1 can't read current Compose files |
 | **Disk space** | A full Docker disk breaks pulls, databases and logs |
 | **Log size limits** | The default `json-file` driver keeps every log line forever until the disk fills |
+| **Back after a reboot** | Docker not enabled at boot, or services without a `restart:` policy, so nothing comes back after a reboot or a crash |
 | **Restart loops and OOM kills** | Explains the exit code (127 = command not found, 137 = killed, 139 = wrong architecture…) |
 | **CPU architecture** | An `amd64`-only image on a Raspberry Pi or ARM VPS dies with `exec format error`, or runs slowly under emulation |
 | **Unhealthy containers** | Shows the healthcheck's last output, the reason `service_healthy` dependents never start |

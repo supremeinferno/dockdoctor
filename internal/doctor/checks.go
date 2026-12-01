@@ -43,6 +43,7 @@ var Checks = []Check{
 	{"disk", "Free space for Docker", checkDisk},
 	{"logs", "Container logs have a size limit", checkLogs},
 	{"restarts", "No containers in a restart loop", checkRestarts},
+	{"boot", "Containers come back after a reboot", checkBoot},
 	{"arch", "Images built for this CPU", checkArch},
 	{"health", "No unhealthy containers", checkHealth},
 	{"ufw", "Published ports not hidden from UFW", checkUFW},

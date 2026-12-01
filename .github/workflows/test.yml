@@ -115,3 +115,13 @@ jobs:
           sudo "$GITHUB_WORKSPACE/dockdoctor" -json > vpn-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("vpn-fixed.json"))["findings"] if x["check"]=="vpn-forward"]; assert not f, f; print("after applying the suggested fix: no finding")'
           sudo nft delete table ip vpntest; sudo ip link del wt0; docker rm -f vpnweb
+      - name: Boot check on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          sudo systemctl disable docker
+          "$GITHUB_WORKSPACE/dockdoctor" -json > boot.json || [ $? -eq 1 ]
+          sudo systemctl enable docker
+          python3 -c 'import json; f=[x for x in json.load(open("boot.json"))["findings"] if x["check"]=="boot"]; assert any("reboot" in x["title"] for x in f), f; print("boot finding:", f[0]["title"])'
+          "$GITHUB_WORKSPACE/dockdoctor" -json > boot-ok.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("boot-ok.json"))["findings"] if x["check"]=="boot" and "reboot" in x["title"]]; assert not f, f; print("enabled again: no finding")'

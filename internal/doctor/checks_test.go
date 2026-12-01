@@ -69,7 +69,7 @@ func wantOne(t *testing.T, got []Finding, sev Severity, titleHas string) Finding
 
 func TestHealthyMachineHasNoFindings(t *testing.T) {
 	f := linuxFacts()
-	f.Project = project(t, `{"name":"app","services":{"web":{"ports":[{"target":80,"published":"8080"}]}}}`)
+	f.Project = project(t, `{"name":"app","services":{"web":{"restart":"unless-stopped","ports":[{"target":80,"published":"8080"}]}}}`)
 	f.ComposeFiles = []string{"/home/ada/app/compose.yaml"}
 	r := Run(f)
 	if len(r.Findings) != 0 {
