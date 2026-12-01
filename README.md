@@ -125,6 +125,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Unhealthy containers** | Shows the healthcheck's last output, the reason `service_healthy` dependents never start |
 | **UFW bypass** | Docker's iptables rules sit in front of UFW, so `ufw deny` doesn't protect published ports |
 | **Compose file valid** | Shows Compose's own error |
+| **Shared project name** | `~/a/app` and `~/b/app` are both project "app": `docker compose up` in one replaces the other's containers |
 | **Healthy dependencies** | `depends_on: condition: service_healthy` on a service with no healthcheck fails at `compose up` (`compose config` doesn't catch it) |
 | **Windows line endings** | An `entrypoint.sh` saved with CRLF makes the container die with `exec /entrypoint.sh: no such file or directory`, although the file is there |
 | **Unset variables** | `${DB_PASSWORD}` silently becomes an empty string |

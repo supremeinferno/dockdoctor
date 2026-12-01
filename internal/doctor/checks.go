@@ -50,6 +50,7 @@ var Checks = []Check{
 	{"health", "No unhealthy containers", checkHealth},
 	{"ufw", "Published ports not hidden from UFW", checkUFW},
 	{"compose-file", "Compose file valid", checkComposeFile},
+	{"project-name", "Compose project name not shared with another folder", checkProjectName},
 	{"compose-vars", "Compose variables set", checkComposeVars},
 	{"crlf", "Scripts have Unix line endings", checkCRLF},
 	{"healthy-deps", "service_healthy dependencies have a healthcheck", checkHealthyDeps},
