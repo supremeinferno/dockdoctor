@@ -133,6 +133,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Edited config not picked up** | vim, `sed -i` or `git pull` replaced a bind-mounted file, and the container still sees the old copy (Linux, with sudo) |
 | **App unreachable on its port** | The app listens on `127.0.0.1` inside the container (Flask, Vite, `next dev`), or on another port than the one published (Linux) |
 | **Folder ownership** | A bind-mounted folder owned by root while the app runs as `PUID`/`user:` 1000 ends in `permission denied` |
+| **IP forwarding off** | A sysctl reload, firewall or VPN setup turned `net.ipv4.ip_forward` off after Docker started: containers lose the internet, the host doesn't |
 | **Subnet overlap** | A Docker network that overlaps your LAN or VPN (`172.16/12` vs a corporate network, Tailscale's `100.64/10`) silently breaks routes to it |
 | **MTU** | Behind a VPN, PPPoE or some clouds, the way out is smaller than Docker's 1500 bytes: ping works, but TLS, `git clone` and `apt` hang inside containers |
 | **Docker Desktop file sharing** | On a Mac, a bind mount outside Settings → Resources → File sharing (`/opt`, `/usr/local`…) fails with `mounts denied` |
