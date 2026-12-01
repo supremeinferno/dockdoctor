@@ -16,7 +16,7 @@ prints the reason and the fix for each one.
 curl -fsSL https://raw.githubusercontent.com/supremeinferno/dockdoctor/main/install.sh | sh
 ```
 
-- **Read-only.** It never starts, stops or changes anything. It runs `docker info`, `docker inspect` and `docker compose config`, reads a few files, and briefly tries each published port to see if it's free.
+- **Read-only.** It never starts, stops or changes anything (except `-deep`, which runs one throwaway container). It runs `docker info`, `docker inspect` and `docker compose config`, reads a few files, and briefly tries each published port to see if it's free.
 - **One binary, no dependencies.** Linux and macOS, amd64 and arm64.
 - **Fixes, not just warnings.** Every finding says why it breaks things and gives a command you can copy.
 
@@ -128,6 +128,8 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Folder ownership** | A bind-mounted folder owned by root while the app runs as `PUID`/`user:` 1000 ends in `permission denied` |
 | **Subnet overlap** | A Docker network that overlaps your LAN or VPN (`172.16/12` vs a corporate network, Tailscale's `100.64/10`) silently breaks routes to it |
 | **Docker Desktop file sharing** | On a Mac, a bind mount outside Settings → Resources → File sharing (`/opt`, `/usr/local`…) fails with `mounts denied` |
+| **VPN firewalls** | NetBird/Tailscale/WireGuard forward rules see the container's address after Docker's DNAT and drop it, so ports work on the LAN but time out over the VPN (run with `sudo` to check the nftables rules) |
+| **Inside a container** (`-deep`) | DNS that doesn't resolve (a `127.0.0.53` stub leaking in) or no outbound internet at all |
 | **Rootless ports** | Rootless Docker can't publish ports below 1024 without a sysctl |
 
 Every check comes from a problem people actually ran into and asked about.
