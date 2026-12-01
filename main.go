@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/supremeinferno/dockdoctor/internal/doctor"
@@ -28,12 +30,14 @@ func run(args []string, stdout, stderr io.Writer, sys doctor.System) int {
 	fs.Var(&files, "f", "Compose file to check (repeatable; default: the one in the current directory)")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	verbose := fs.Bool("v", false, "also list the checks that passed or were skipped")
+	deep := fs.Bool("deep", false, "also run one throwaway "+doctor.DeepImage+" container to test DNS and internet access from inside")
 	noColor := fs.Bool("no-color", false, "don't use colors")
 	showVersion := fs.Bool("version", false, "print the version")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: dockdoctor [-f compose.yaml] [-json] [-v]")
+		fmt.Fprintln(stderr, "Usage: dockdoctor [-f compose.yaml] [-deep] [-json] [-v]")
 		fmt.Fprintln(stderr, "\nFinds the common reasons a Docker or Compose setup doesn't work, and prints the fix.")
-		fmt.Fprintln(stderr, "It only reads: it never starts, stops or changes anything.")
+		fmt.Fprintln(stderr, "Without -deep it only reads: it never starts, stops or changes anything.")
+		fmt.Fprintln(stderr, "-deep starts one container with --rm and removes it again, even on Ctrl-C.")
 		fmt.Fprintln(stderr)
 		fs.PrintDefaults()
 	}
@@ -45,10 +49,15 @@ func run(args []string, stdout, stderr io.Writer, sys doctor.System) int {
 		return 0
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(sigCtx, 90*time.Second)
 	defer cancel()
 
 	facts := doctor.Gather(ctx, sys, files)
+	if *deep {
+		doctor.GatherDeep(ctx, sys, facts)
+	}
 	result := doctor.Run(facts)
 
 	if *asJSON {

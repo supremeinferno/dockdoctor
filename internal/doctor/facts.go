@@ -142,8 +142,11 @@ type Facts struct {
 	// from its settings file (false means the documented defaults).
 	SharedDirs         []string
 	SharedDirsFromFile bool
-	Emulated           map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
-	LogSize            map[string]int64 // container log file sizes, by container name, when readable
+
+	IPForward string           // net.ipv4.ip_forward on a Linux host, "" when unknown
+	Deep      *DeepResult      // set only by GatherDeep (--deep)
+	Emulated  map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
+	LogSize   map[string]int64 // container log file sizes, by container name, when readable
 
 	ComposeFiles    []string
 	Project         *Project
@@ -401,6 +404,9 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 			if names, err := sys.ListDir("/proc/sys/fs/binfmt_misc"); err == nil {
 				f.Emulated = emulatedArchs(names)
 			}
+		}
+		if data, err := sys.ReadFile("/proc/sys/net/ipv4/ip_forward"); err == nil {
+			f.IPForward = strings.TrimSpace(string(data))
 		}
 		if data, err := sys.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
 			f.UnprivPortStart, _ = strconv.Atoi(strings.TrimSpace(string(data)))

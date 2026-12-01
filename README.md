@@ -100,7 +100,10 @@ dockdoctor                         # check Docker, your containers and the Compo
 dockdoctor -f path/to/compose.yaml # check a specific Compose file (repeat -f to merge several)
 dockdoctor -v                      # also list what passed and what was skipped
 dockdoctor -json                   # machine-readable, for scripts and coding agents
+dockdoctor -deep                   # also test DNS and internet access from inside a throwaway container
 ```
+
+`-deep` is the one exception to "it only reads": it runs a single `busybox:1.36` container with `--rm` and removes it again even if you press Ctrl-C. It doesn't pull the image for you.
 
 The exit code is `1` when it finds a problem, so you can run it in CI or before `docker compose up`.
 
