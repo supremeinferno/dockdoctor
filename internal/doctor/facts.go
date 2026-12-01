@@ -141,6 +141,7 @@ type Facts struct {
 	Images   map[string]ImageInfo // by image ID and by every repo tag
 	Networks []DockerNetwork      // Docker networks and their subnets
 	Routes   []HostRoute          // the host's routes (Linux), from every routing table
+	Links    []HostLink           // the host's interfaces and their MTU (Linux)
 
 	// Docker Desktop for Mac: folders it may bind-mount, and whether they came
 	// from its settings file (false means the documented defaults).
@@ -689,6 +690,7 @@ type DockerNetwork struct {
 	Name    string
 	Bridge  string // host interface, for bridge networks
 	Subnets []string
+	MTU     int // from com.docker.network.driver.mtu; 0 means Docker's default, 1500
 }
 
 // HostRoute is one route from `ip -j route show table all`.
@@ -697,6 +699,12 @@ type HostRoute struct {
 	Dev   string `json:"dev"`
 	Table string `json:"table"`
 	Type  string `json:"type"`
+}
+
+// HostLink is one interface from `ip -j link show`.
+type HostLink struct {
+	Name string `json:"ifname"`
+	MTU  int    `json:"mtu"`
 }
 
 func gatherNetworks(ctx context.Context, sys System, f *Facts) {
@@ -722,6 +730,7 @@ func gatherNetworks(ctx context.Context, sys System, f *Facts) {
 							if dn.Bridge == "" && len(n.ID) >= 12 {
 								dn.Bridge = "br-" + n.ID[:12]
 							}
+							dn.MTU, _ = strconv.Atoi(n.Options["com.docker.network.driver.mtu"])
 						}
 						for _, c := range n.IPAM.Config {
 							if c.Subnet != "" {
@@ -746,6 +755,9 @@ func gatherNetworks(ctx context.Context, sys System, f *Facts) {
 		if json.Unmarshal([]byte(out), &routes) == nil {
 			f.Routes = append(f.Routes, routes...)
 		}
+	}
+	if out, _, err := sys.Run(ctx, "ip", "-j", "link", "show"); err == nil {
+		_ = json.Unmarshal([]byte(out), &f.Links)
 	}
 }
 

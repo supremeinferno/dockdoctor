@@ -58,6 +58,7 @@ var Checks = []Check{
 	{"file-sharing", "Bind mounts inside Docker Desktop's File sharing", checkFileSharing},
 	{"network-db", "Databases not on NFS/SMB shares", checkNetworkDB},
 	{"subnets", "Docker networks don't overlap host networks", checkSubnets},
+	{"mtu", "Docker networks fit the host's MTU", checkMTU},
 	{"vpn-forward", "VPN firewall lets traffic reach containers", checkVPN},
 	{"rootless-ports", "Rootless Docker can bind its ports", checkRootlessPorts},
 	{"deep", "Containers reach DNS and the internet (--deep)", checkDeep},
