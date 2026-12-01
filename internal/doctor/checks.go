@@ -56,6 +56,7 @@ var Checks = []Check{
 	{"healthy-deps", "service_healthy dependencies have a healthcheck", checkHealthyDeps},
 	{"host-gateway", "host.docker.internal resolvable", checkHostGateway},
 	{"ports", "Published ports free", checkPorts},
+	{"exposed-db", "Databases not published to the whole network", checkExposedDB},
 	{"listen", "Apps listen where their ports are published", checkListen},
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
 	{"file-mounts", "Single-file bind mounts show the current file", checkFileMounts},
