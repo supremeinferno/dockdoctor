@@ -191,3 +191,26 @@ jobs:
           if [ -f daemon.json.bak ]; then sudo cp -a daemon.json.bak /etc/docker/daemon.json; else sudo rm -f /etc/docker/daemon.json; fi
           sudo systemctl restart docker
           sudo ip route del default dev dd-wg table 51820; sudo ip link del dd-wg
+      - name: Entrypoint with Windows line endings, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/crlf/api" && cd "$RUNNER_TEMP/crlf"
+          printf 'FROM busybox:1.36\nCOPY entrypoint.sh /entrypoint.sh\nENTRYPOINT ["/entrypoint.sh"]\n' > api/Dockerfile
+          printf '#!/bin/sh\r\necho started ok\r\n' > api/entrypoint.sh && chmod +x api/entrypoint.sh
+          printf 'services:\n  api:\n    build: ./api\n' > compose.yaml
+          docker compose up --build 2>&1 | tee before.log || true
+          grep -q 'no such file or directory' before.log
+          "$GITHUB_WORKSPACE/dockdoctor" -json > crlf.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("crlf.json"))["findings"] if x["check"] == "crlf"]
+          assert f and "api/entrypoint.sh" in f[0]["title"], f
+          print("crlf finding:", f[0]["title"])
+          open("fix.sh", "w").write(f[0]["fix"][0] + "\n")
+          PY
+          cat fix.sh && bash -e fix.sh
+          docker compose up --build 2>&1 | tee after.log
+          grep -q 'started ok' after.log
+          "$GITHUB_WORKSPACE/dockdoctor" -json > crlf-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("crlf-fixed.json"))["findings"] if x["check"]=="crlf"]; assert not f, f; print("after the suggested fix: no finding, and the container starts")'
+          docker compose down --rmi local

@@ -143,6 +143,10 @@ type Facts struct {
 	Routes   []HostRoute          // the host's routes (Linux), from every routing table
 	Links    []HostLink           // the host's interfaces and their MTU (Linux)
 
+	// CRLFScripts lists, by Compose service, the scripts in its build context
+	// or bind mounts whose #! line ends in a carriage return.
+	CRLFScripts map[string][]string
+
 	// Docker Desktop for Mac: folders it may bind-mount, and whether they came
 	// from its settings file (false means the documented defaults).
 	SharedDirs         []string
@@ -282,7 +286,11 @@ type Service struct {
 	Ports      []Port             `json:"ports"`
 	Volumes    []Volume           `json:"volumes"`
 	ExtraHosts json.RawMessage    `json:"extra_hosts"`
-	raw        map[string]json.RawMessage
+	Build      *struct {
+		Context    string `json:"context"`
+		Dockerfile string `json:"dockerfile"`
+	} `json:"build"`
+	raw map[string]json.RawMessage
 }
 
 // Port is one published port of a service.
@@ -413,6 +421,7 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		gatherContainers(ctx, sys, f)
 	}
 	gatherProject(ctx, sys, f, composeFiles)
+	gatherCRLF(sys, f)
 	if f.Info != nil {
 		gatherNetworks(ctx, sys, f)
 		gatherImages(ctx, sys, f)
