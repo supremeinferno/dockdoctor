@@ -282,3 +282,16 @@ jobs:
           ! curl -sf -m 3 http://127.0.0.1:2375/version && echo "port closed again"
           "$GITHUB_WORKSPACE/dockdoctor" -json > api-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("api-fixed.json"))["findings"] if x["check"]=="exposed-api"]; assert not f, f; print("after removing the tcp host: no finding")'
+      - name: IP forwarding switched off after Docker started, on a real host
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          docker run --rm busybox:1.36 timeout 5 nc -z 1.1.1.1 443 && echo "container reaches 1.1.1.1:443"
+          sudo sysctl -w net.ipv4.ip_forward=0
+          ! docker run --rm busybox:1.36 timeout 5 nc -z 1.1.1.1 443 && echo "now it can't"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > fwd.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("fwd.json"))["findings"] if x["check"]=="ip-forward"]; assert f and f[0]["severity"]=="fail", f; print("ip-forward finding:", f[0]["title"]); open("fix.sh","w").write(f[0]["fix"][0]+"\n")'
+          cat fix.sh && bash -e fix.sh
+          docker run --rm busybox:1.36 timeout 5 nc -z 1.1.1.1 443 && echo "after the suggested fix the container reaches 1.1.1.1:443 again"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > fwd-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("fwd-fixed.json"))["findings"] if x["check"]=="ip-forward"]; assert not f, f; print("no finding")'

@@ -61,6 +61,7 @@ var Checks = []Check{
 	{"ownership", "Bind mounts writable by the app's user", checkOwnership},
 	{"file-sharing", "Bind mounts inside Docker Desktop's File sharing", checkFileSharing},
 	{"network-db", "Databases not on NFS/SMB shares", checkNetworkDB},
+	{"ip-forward", "IP forwarding on, so containers reach the internet", checkIPForward},
 	{"subnets", "Docker networks don't overlap host networks", checkSubnets},
 	{"mtu", "Docker networks fit the host's MTU", checkMTU},
 	{"vpn-forward", "VPN firewall lets traffic reach containers", checkVPN},
