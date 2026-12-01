@@ -30,6 +30,7 @@ type System struct {
 	FileSize  func(path string) (int64, error)
 	Exists    func(path string) bool
 	IsDir     func(path string) bool
+	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
 	PortInUse func(port int, proto string) bool
 	DiskUsage func(path string) (free, total uint64, err error)
 }
@@ -66,6 +67,7 @@ func RealSystem() System {
 			}
 			return info.Size(), nil
 		},
+		Owner: fileOwner,
 		IsDir: func(path string) bool {
 			info, err := os.Stat(path)
 			return err == nil && info.IsDir()
@@ -149,6 +151,7 @@ type Facts struct {
 	PortInUse func(port int, proto string) bool
 	Exists    func(path string) bool
 	IsDir     func(path string) bool
+	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
 }
 
 // DockerInfo holds the parts of `docker info` the checks use.
@@ -235,11 +238,13 @@ type Project struct {
 
 // Service is one Compose service.
 type Service struct {
-	Image      string          `json:"image"`
-	Platform   string          `json:"platform"`
-	Ports      []Port          `json:"ports"`
-	Volumes    []Volume        `json:"volumes"`
-	ExtraHosts json.RawMessage `json:"extra_hosts"`
+	Image      string             `json:"image"`
+	Platform   string             `json:"platform"`
+	User       string             `json:"user"`
+	Env        map[string]*string `json:"environment"`
+	Ports      []Port             `json:"ports"`
+	Volumes    []Volume           `json:"volumes"`
+	ExtraHosts json.RawMessage    `json:"extra_hosts"`
 	raw        map[string]json.RawMessage
 }
 
@@ -253,10 +258,11 @@ type Port struct {
 
 // Volume is one mount of a service.
 type Volume struct {
-	Type   string `json:"type"`
-	Source string `json:"source"`
-	Target string `json:"target"`
-	Bind   *struct {
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
+	Bind     *struct {
 		CreateHostPath bool `json:"create_host_path"`
 	} `json:"bind"`
 }
@@ -353,7 +359,7 @@ var composeFileNames = []string{"compose.yaml", "compose.yml", "docker-compose.y
 // Gather collects facts. composeFiles may be empty, in which case a Compose
 // file in sys.Dir is used when there is one.
 func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
-	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir}
+	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir, Owner: sys.Owner}
 
 	path, err := sys.LookPath("docker")
 	if err != nil {

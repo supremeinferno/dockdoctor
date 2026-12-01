@@ -51,6 +51,7 @@ var Checks = []Check{
 	{"host-gateway", "host.docker.internal resolvable", checkHostGateway},
 	{"ports", "Published ports free", checkPorts},
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
+	{"ownership", "Bind mounts writable by the app's user", checkOwnership},
 	{"rootless-ports", "Rootless Docker can bind its ports", checkRootlessPorts},
 }
 
