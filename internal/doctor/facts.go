@@ -31,6 +31,7 @@ type System struct {
 	Exists    func(path string) bool
 	IsDir     func(path string) bool
 	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
+	Euid      func() int
 	PortInUse func(port int, proto string) bool
 	DiskUsage func(path string) (free, total uint64, err error)
 }
@@ -68,6 +69,7 @@ func RealSystem() System {
 			return info.Size(), nil
 		},
 		Owner: fileOwner,
+		Euid:  os.Geteuid,
 		IsDir: func(path string) bool {
 			info, err := os.Stat(path)
 			return err == nil && info.IsDir()
@@ -143,8 +145,13 @@ type Facts struct {
 	SharedDirs         []string
 	SharedDirsFromFile bool
 
-	IPForward string           // net.ipv4.ip_forward on a Linux host, "" when unknown
-	Deep      *DeepResult      // set only by GatherDeep (--deep)
+	IPForward string      // net.ipv4.ip_forward on a Linux host, "" when unknown
+	Deep      *DeepResult // set only by GatherDeep (--deep)
+
+	VPNIfaces []string         // VPN/tunnel interfaces that are up (Linux)
+	Root      bool             // dockdoctor runs as root, so it could read the firewall
+	NftRead   bool             // the nftables ruleset was read
+	NftChains []NftChain       // base chains of the nftables ruleset
 	Emulated  map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
 	LogSize   map[string]int64 // container log file sizes, by container name, when readable
 
@@ -162,6 +169,7 @@ type Facts struct {
 	Exists    func(path string) bool
 	IsDir     func(path string) bool
 	Owner     func(path string) (uid, gid int, mode os.FileMode, ok bool)
+	Euid      func() int
 }
 
 // DockerInfo holds the parts of `docker info` the checks use.
@@ -404,6 +412,9 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 			if names, err := sys.ListDir("/proc/sys/fs/binfmt_misc"); err == nil {
 				f.Emulated = emulatedArchs(names)
 			}
+		}
+		if f.Info != nil {
+			gatherVPN(ctx, sys, f)
 		}
 		if data, err := sys.ReadFile("/proc/sys/net/ipv4/ip_forward"); err == nil {
 			f.IPForward = strings.TrimSpace(string(data))

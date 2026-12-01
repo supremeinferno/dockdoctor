@@ -91,3 +91,27 @@ jobs:
           if [ -f daemon.json.bak ]; then sudo cp -a daemon.json.bak /etc/docker/daemon.json; else sudo rm -f /etc/docker/daemon.json; fi
           sudo systemctl restart docker
           test "$(docker ps -aq --filter name=dockdoctor-deep | wc -l)" -eq 0 && echo "no leftover containers"
+      - name: VPN forward check on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          command -v nft >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq nftables; }
+          # a fake mesh VPN: interface wt0 and its own forward chain that drops by default
+          sudo ip link add wt0 type dummy && sudo ip link set wt0 up
+          sudo nft add table ip vpntest
+          sudo nft add chain ip vpntest vpnfwd '{ type filter hook forward priority 0; policy drop; }'
+          docker run -d --name vpnweb -p 18080:80 busybox:1.36 httpd -f -p 80
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > vpn-user.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("vpn-user.json"))["findings"] if x["check"]=="vpn-forward"]; assert f and f[0]["severity"]=="info", f; print("without root:", f[0]["title"])'
+          sudo "$GITHUB_WORKSPACE/dockdoctor" -json > vpn-root.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("vpn-root.json"))["findings"] if x["check"] == "vpn-forward"]
+          assert f and f[0]["severity"] == "warn" and "vpntest" in f[0]["title"], f
+          print("with root:", f[0]["title"])
+          open("fix.sh", "w").write("\n".join(l for l in f[0]["fix"] if l.startswith("sudo nft")) + "\n")
+          PY
+          cat fix.sh && bash -e fix.sh
+          sudo "$GITHUB_WORKSPACE/dockdoctor" -json > vpn-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("vpn-fixed.json"))["findings"] if x["check"]=="vpn-forward"]; assert not f, f; print("after applying the suggested fix: no finding")'
+          sudo nft delete table ip vpntest; sudo ip link del wt0; docker rm -f vpnweb
