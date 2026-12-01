@@ -370,3 +370,22 @@ jobs:
           "$GITHUB_WORKSPACE/dockdoctor" -json > db-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("db-fixed.json"))["findings"] if x["check"]=="exposed-db"]; assert not f, f; print("after the suggested fix: no finding")'
           docker compose down
+      - name: "Experiment: host resolver on 127.0.0.1 (dnsmasq, like Pi-hole)"
+        if: runner.os == 'Linux'
+        run: |
+          docker version --format 'Docker {{.Server.Version}}'
+          upstream=$(awk '/^nameserver/{print $2; exit}' /run/systemd/resolve/resolv.conf)
+          echo "upstream: $upstream"
+          sudo apt-get install -yq dnsmasq-base >/dev/null
+          sudo dnsmasq --listen-address=127.0.0.1 --bind-interfaces --no-resolv --server=$upstream --address=/nas.lan/192.168.77.50 --pid-file=/tmp/dd-dnsmasq.pid
+          sudo cp -a /etc/resolv.conf /tmp/resolv.conf.bak
+          sudo rm /etc/resolv.conf && echo 'nameserver 127.0.0.1' | sudo tee /etc/resolv.conf
+          nslookup nas.lan 127.0.0.1 | tail -2
+          docker network create dd-dnsnet >/dev/null
+          for net in bridge dd-dnsnet; do
+            echo "== network $net"
+            docker run --rm --network $net busybox:1.36 sh -c 'grep -v "^#" /etc/resolv.conf; echo "-- nas.lan:"; timeout 5 nslookup nas.lan 2>&1 | tail -2; echo "-- example.com:"; timeout 5 nslookup example.com 2>&1 | tail -2' || true
+          done
+          docker network rm dd-dnsnet
+          sudo rm /etc/resolv.conf && sudo cp -a /tmp/resolv.conf.bak /etc/resolv.conf
+          sudo kill $(cat /tmp/dd-dnsmasq.pid)
