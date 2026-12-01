@@ -137,8 +137,13 @@ type Facts struct {
 	Images   map[string]ImageInfo // by image ID and by every repo tag
 	Networks []DockerNetwork      // Docker networks and their subnets
 	Routes   []HostRoute          // the host's routes (Linux), from every routing table
-	Emulated map[string]bool      // architectures the host kernel can emulate (binfmt_misc)
-	LogSize  map[string]int64     // container log file sizes, by container name, when readable
+
+	// Docker Desktop for Mac: folders it may bind-mount, and whether they came
+	// from its settings file (false means the documented defaults).
+	SharedDirs         []string
+	SharedDirsFromFile bool
+	Emulated           map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
+	LogSize            map[string]int64 // container log file sizes, by container name, when readable
 
 	ComposeFiles    []string
 	Project         *Project
@@ -382,6 +387,10 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		gatherNetworks(ctx, sys, f)
 		gatherImages(ctx, sys, f)
 		gatherLogSizes(sys, f)
+	}
+
+	if sys.GOOS == "darwin" && f.Info != nil && strings.Contains(strings.ToLower(f.Info.OperatingSystem), "docker desktop") {
+		f.SharedDirs, f.SharedDirsFromFile = desktopSharedDirs(sys)
 	}
 
 	if sys.GOOS == "linux" {
@@ -695,4 +704,23 @@ func gatherNetworks(ctx context.Context, sys System, f *Facts) {
 			f.Routes = append(f.Routes, routes...)
 		}
 	}
+}
+
+// defaultSharedDirs are Docker Desktop for Mac's File sharing defaults.
+var defaultSharedDirs = []string{"/Users", "/Volumes", "/private", "/tmp", "/var/folders"}
+
+// desktopSharedDirs reads Docker Desktop's File sharing list. The settings file
+// only has FilesharingDirectories once the list was changed from the defaults.
+func desktopSharedDirs(sys System) ([]string, bool) {
+	path := filepath.Join(sys.Home, "Library", "Group Containers", "group.com.docker", "settings-store.json")
+	data, err := sys.ReadFile(path)
+	if err == nil {
+		var settings struct {
+			FilesharingDirectories []string `json:"FilesharingDirectories"`
+		}
+		if json.Unmarshal(data, &settings) == nil && len(settings.FilesharingDirectories) > 0 {
+			return settings.FilesharingDirectories, true
+		}
+	}
+	return defaultSharedDirs, false
 }
