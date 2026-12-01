@@ -119,3 +119,19 @@ func TestGatherVPN(t *testing.T) {
 		t.Error("read the ruleset without root")
 	}
 }
+
+func TestVPNOneRulePerSubnetCounts(t *testing.T) {
+	// The fix dockdoctor prints adds one rule per subnet; together they must clear the finding.
+	f := vpnFacts(t)
+	f.Root, f.NftRead = true, true
+	f.NftChains, _ = parseNftRuleset([]byte(nftNetbird))
+	f.NftChains[1].Rules = append(f.NftChains[1].Rules,
+		NftRule{Iifnames: []string{"wt0"}, Daddrs: []string{"172.17.0.0/16"}, Accept: true},
+		NftRule{Iifnames: []string{"wt0"}, Daddrs: []string{"172.18.0.0/16"}, Accept: true})
+	if got := findings(t, "vpn-forward", f); len(got) != 0 {
+		t.Errorf("findings after the suggested fix = %+v", got)
+	}
+	// Only half of it applied: still a finding.
+	f.NftChains[1].Rules = f.NftChains[1].Rules[:len(f.NftChains[1].Rules)-1]
+	wantOne(t, findings(t, "vpn-forward", f), Warn, "drops traffic from wt0")
+}

@@ -178,45 +178,60 @@ func (f *Facts) dockerSubnets() []netip.Prefix {
 	return out
 }
 
-// allowsVPN reports whether a chain has an accept rule that lets traffic from
-// iface reach every Docker subnet.
+// allowsVPN reports whether a chain's accept rules, together, let traffic
+// from iface reach every Docker subnet. One rule per subnet counts as well as
+// one rule for all of them.
 func allowsVPN(c NftChain, iface string, subnets []netip.Prefix) bool {
+	var prefixes []netip.Prefix
 	for _, r := range c.Rules {
-		if !r.Accept {
-			continue
-		}
-		ifaceOK := len(r.Iifnames) == 0
-		for _, n := range r.Iifnames {
-			ifaceOK = ifaceOK || n == iface || (strings.HasSuffix(n, "*") && strings.HasPrefix(iface, strings.TrimSuffix(n, "*")))
-		}
-		if !ifaceOK {
+		if !r.Accept || !matchesIface(r.Iifnames, iface) {
 			continue
 		}
 		if len(r.Daddrs) == 0 {
-			return true
+			return true // accepts everything from this interface
 		}
-		covered := 0
-		for _, s := range subnets {
-			for _, d := range r.Daddrs {
-				p, err := netip.ParsePrefix(d)
-				if err != nil {
-					if a, aerr := netip.ParseAddr(d); aerr == nil {
-						p = netip.PrefixFrom(a, a.BitLen())
-					} else {
-						continue
-					}
-				}
-				if p.Bits() <= s.Bits() && p.Contains(s.Addr()) {
-					covered++
-					break
-				}
+		for _, d := range r.Daddrs {
+			if p, ok := parsePrefixOrAddr(d); ok {
+				prefixes = append(prefixes, p)
 			}
 		}
-		if covered == len(subnets) {
+	}
+	for _, s := range subnets {
+		covered := false
+		for _, p := range prefixes {
+			if p.Bits() <= s.Bits() && p.Contains(s.Addr()) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
+// matchesIface reports whether an iifname match (empty = any, "wt*" = prefix) includes iface.
+func matchesIface(names []string, iface string) bool {
+	if len(names) == 0 {
+		return true
+	}
+	for _, n := range names {
+		if n == iface || (strings.HasSuffix(n, "*") && strings.HasPrefix(iface, strings.TrimSuffix(n, "*"))) {
 			return true
 		}
 	}
 	return false
+}
+
+func parsePrefixOrAddr(s string) (netip.Prefix, bool) {
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return p.Masked(), true
+	}
+	if a, err := netip.ParseAddr(s); err == nil {
+		return netip.PrefixFrom(a, a.BitLen()), true
+	}
+	return netip.Prefix{}, false
 }
 
 func (f *Facts) publishedPorts() bool {
