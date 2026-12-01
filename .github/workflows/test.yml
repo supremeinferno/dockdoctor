@@ -298,8 +298,8 @@ jobs:
       - name: Out of inodes with free space left, on a real daemon
         if: runner.os == 'Linux'
         run: |
-          # a 2 GiB ext4 filesystem with only 8000 inodes as Docker's data root
-          truncate -s 2G "$RUNNER_TEMP/ddroot.img"
+          # an 8 GiB (sparse) ext4 filesystem with only 8000 inodes as Docker's data root
+          truncate -s 8G "$RUNNER_TEMP/ddroot.img"
           mkfs.ext4 -q -N 8000 "$RUNNER_TEMP/ddroot.img"
           sudo mkdir -p /mnt/ddroot && sudo mount -o loop "$RUNNER_TEMP/ddroot.img" /mnt/ddroot
           sudo cp -a /etc/docker/daemon.json "$RUNNER_TEMP/daemon.json.inodes" 2>/dev/null || true
