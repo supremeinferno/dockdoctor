@@ -55,6 +55,7 @@ var Checks = []Check{
 	{"file-sharing", "Bind mounts inside Docker Desktop's File sharing", checkFileSharing},
 	{"subnets", "Docker networks don't overlap host networks", checkSubnets},
 	{"rootless-ports", "Rootless Docker can bind its ports", checkRootlessPorts},
+	{"deep", "Containers reach DNS and the internet (--deep)", checkDeep},
 }
 
 // Result is the outcome of running every check.
