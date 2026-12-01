@@ -55,6 +55,7 @@ var Checks = []Check{
 	{"host-gateway", "host.docker.internal resolvable", checkHostGateway},
 	{"ports", "Published ports free", checkPorts},
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
+	{"file-mounts", "Single-file bind mounts show the current file", checkFileMounts},
 	{"ownership", "Bind mounts writable by the app's user", checkOwnership},
 	{"file-sharing", "Bind mounts inside Docker Desktop's File sharing", checkFileSharing},
 	{"network-db", "Databases not on NFS/SMB shares", checkNetworkDB},

@@ -129,6 +129,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **host.docker.internal** | Defined by Docker Desktop, not by Docker Engine on Linux, unless you add `host-gateway` |
 | **Ports free** | Finds what already holds a port before the container fails with `address already in use` |
 | **Bind mount sources** | A missing `./config.yml` becomes an empty root-owned *directory*, and stays one after the next failed start |
+| **Edited config not picked up** | vim, `sed -i` or `git pull` replaced a bind-mounted file, and the container still sees the old copy (Linux, with sudo) |
 | **Folder ownership** | A bind-mounted folder owned by root while the app runs as `PUID`/`user:` 1000 ends in `permission denied` |
 | **Subnet overlap** | A Docker network that overlaps your LAN or VPN (`172.16/12` vs a corporate network, Tailscale's `100.64/10`) silently breaks routes to it |
 | **MTU** | Behind a VPN, PPPoE or some clouds, the way out is smaller than Docker's 1500 bytes: ping works, but TLS, `git clone` and `apt` hang inside containers |

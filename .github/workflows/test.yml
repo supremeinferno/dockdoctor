@@ -214,3 +214,26 @@ jobs:
           "$GITHUB_WORKSPACE/dockdoctor" -json > crlf-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("crlf-fixed.json"))["findings"] if x["check"]=="crlf"]; assert not f, f; print("after the suggested fix: no finding, and the container starts")'
           docker compose down --rmi local
+      - name: Bind-mounted file replaced on the host, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/filemount" && cd "$RUNNER_TEMP/filemount"
+          echo 'greeting=old' > app.conf
+          printf 'services:\n  web:\n    image: busybox:1.36\n    command: sleep 300\n    restart: unless-stopped\n    volumes:\n      - ./app.conf:/etc/app.conf\n' > compose.yaml
+          docker compose up -d
+          sed -i 's/old/new/' app.conf   # writes a new file and renames it over the old one
+          echo "host: $(cat app.conf), container: $(docker compose exec -T web cat /etc/app.conf)"
+          test "$(docker compose exec -T web cat /etc/app.conf)" = greeting=old
+          sudo "$GITHUB_WORKSPACE/dockdoctor" -json > fm.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("fm.json"))["findings"] if x["check"] == "file-mounts"]
+          assert f and "/etc/app.conf" in f[0]["title"], f
+          print("file-mounts finding:", f[0]["title"])
+          open("fix.sh", "w").write(f[0]["fix"][0] + "\n")
+          PY
+          cat fix.sh && bash -e fix.sh
+          test "$(docker compose exec -T web cat /etc/app.conf)" = greeting=new && echo "container sees the new file"
+          sudo "$GITHUB_WORKSPACE/dockdoctor" -json > fm-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("fm-fixed.json"))["findings"] if x["check"]=="file-mounts"]; assert not f, f; print("after the suggested fix: no finding")'
+          docker compose down
