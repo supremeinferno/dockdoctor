@@ -130,6 +130,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Bind mount sources** | A missing `./config.yml` becomes an empty root-owned *directory*, and stays one after the next failed start |
 | **Folder ownership** | A bind-mounted folder owned by root while the app runs as `PUID`/`user:` 1000 ends in `permission denied` |
 | **Subnet overlap** | A Docker network that overlaps your LAN or VPN (`172.16/12` vs a corporate network, Tailscale's `100.64/10`) silently breaks routes to it |
+| **MTU** | Behind a VPN, PPPoE or some clouds, the way out is smaller than Docker's 1500 bytes: ping works, but TLS, `git clone` and `apt` hang inside containers |
 | **Docker Desktop file sharing** | On a Mac, a bind mount outside Settings → Resources → File sharing (`/opt`, `/usr/local`…) fails with `mounts denied` |
 | **VPN firewalls** | NetBird/Tailscale/WireGuard forward rules see the container's address after Docker's DNAT and drop it, so ports work on the LAN but time out over the VPN (run with `sudo` to check the nftables rules) |
 | **Inside a container** (`-deep`) | DNS that doesn't resolve (a `127.0.0.53` stub leaking in) or no outbound internet at all |

@@ -75,6 +75,7 @@ jobs:
           assert f and "dd-overlap" in f[0]["title"] and "172.30.5.0/24" in f[0]["title"], f
           print("subnets finding:", f[0]["title"])
           PY
+          docker network rm dd-overlap && sudo ip link del dd-lan
       - name: --deep on a real daemon (working, then with broken DNS)
         if: runner.os == 'Linux'
         run: |
@@ -160,3 +161,33 @@ jobs:
           "$GITHUB_WORKSPACE/dockdoctor" -json > stale-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("stale-fixed.json"))["findings"] if x["check"]=="stale-images"]; assert not f, f; print("after the suggested fix: no finding")'
           docker compose down
+      - name: MTU behind a full-tunnel VPN, on a real host
+        if: runner.os == 'Linux'
+        run: |
+          # wg-quick style: a 1420-byte tunnel with the default route in its own table
+          sudo ip link add dd-wg type dummy && sudo ip link set dd-wg mtu 1420 up
+          sudo ip route add default dev dd-wg table 51820
+          mkdir -p "$RUNNER_TEMP/mtu" && cd "$RUNNER_TEMP/mtu"
+          printf 'services:\n  web:\n    image: busybox:1.36\n    command: sleep 300\n    restart: unless-stopped\n' > compose.yaml
+          docker compose up -d
+          "$GITHUB_WORKSPACE/dockdoctor" -json > mtu.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("mtu.json"))["findings"] if x["check"] == "mtu"]
+          assert f and "dd-wg: 1420" in f[0]["title"] and "mtu_default" in f[0]["title"], f
+          print("mtu finding:", f[0]["title"])
+          json.dump(json.loads(f[0]["fix"][1]), open("want.json", "w"))
+          PY
+          # apply the suggested daemon.json, merged with the runner's own
+          sudo cp -a /etc/docker/daemon.json daemon.json.bak 2>/dev/null || true
+          sudo python3 -c 'import json,os; p="/etc/docker/daemon.json"; d=json.load(open(p)) if os.path.exists(p) else {}; d.update(json.load(open("want.json"))); json.dump(d, open(p,"w"), indent=1)'
+          sudo cat /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker compose down && docker compose up -d
+          docker compose exec -T web cat /sys/class/net/eth0/mtu
+          "$GITHUB_WORKSPACE/dockdoctor" -json > mtu-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("mtu-fixed.json"))["findings"] if x["check"]=="mtu"]; assert not any(n in x["title"] for x in f for n in ("mtu_default", "bridge (")), f; print("after the suggested fix:", f[0]["title"] if f else "no finding", "(only networks not recreated are left)" if f else "")'
+          docker compose down
+          if [ -f daemon.json.bak ]; then sudo cp -a daemon.json.bak /etc/docker/daemon.json; else sudo rm -f /etc/docker/daemon.json; fi
+          sudo systemctl restart docker
+          sudo ip route del default dev dd-wg table 51820; sudo ip link del dd-wg
