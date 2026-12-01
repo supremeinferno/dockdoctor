@@ -248,6 +248,11 @@ type ImageInfo struct {
 	RepoTags     []string `json:"RepoTags"`
 	Architecture string   `json:"Architecture"`
 	Variant      string   `json:"Variant"`
+	Config       struct {
+		Healthcheck *struct {
+			Test []string `json:"Test"`
+		} `json:"Healthcheck"`
+	} `json:"Config"`
 }
 
 // Project is the parts of `docker compose config --format json` the checks use.
@@ -258,10 +263,17 @@ type Project struct {
 
 // Service is one Compose service.
 type Service struct {
-	Image      string             `json:"image"`
-	Platform   string             `json:"platform"`
-	User       string             `json:"user"`
-	Restart    string             `json:"restart"`
+	Image       string `json:"image"`
+	Platform    string `json:"platform"`
+	User        string `json:"user"`
+	Restart     string `json:"restart"`
+	Healthcheck *struct {
+		Test    []string `json:"test"`
+		Disable bool     `json:"disable"`
+	} `json:"healthcheck"`
+	DependsOn map[string]struct {
+		Condition string `json:"condition"`
+	} `json:"depends_on"`
 	Env        map[string]*string `json:"environment"`
 	Ports      []Port             `json:"ports"`
 	Volumes    []Volume           `json:"volumes"`
