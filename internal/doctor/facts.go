@@ -177,7 +177,11 @@ type Facts struct {
 	Emulated        map[string]bool  // architectures the host kernel can emulate (binfmt_misc)
 	LogSize         map[string]int64 // container log file sizes, by container name, when readable
 
-	ComposeFiles    []string
+	ComposeFiles []string
+	ProjectDir   string // the Compose project's directory, symlinks resolved
+	// realDirs maps container working_dir labels to their real paths, so
+	// /tmp and /private/tmp (macOS) or a symlinked home compare equal.
+	realDirs        map[string]string
 	Project         *Project
 	ComposeErr      string
 	ComposeWarnings []string
@@ -590,6 +594,27 @@ func gatherProject(ctx context.Context, sys System, f *Facts, files []string) {
 		return
 	}
 	f.Project = p
+	dir := filepath.Dir(files[0])
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(sys.Dir, dir)
+	}
+	f.ProjectDir = realPath(dir)
+	for _, c := range f.Containers {
+		if wd := c.Config.Labels["com.docker.compose.project.working_dir"]; wd != "" {
+			if f.realDirs == nil {
+				f.realDirs = map[string]string{}
+			}
+			f.realDirs[wd] = realPath(wd)
+		}
+	}
+}
+
+// realPath resolves symlinks in path, or returns it cleaned when it can't.
+func realPath(path string) string {
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		return r
+	}
+	return filepath.Clean(path)
 }
 
 // unsetVariables pulls the variable names out of Compose's
