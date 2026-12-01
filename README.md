@@ -122,6 +122,7 @@ The exit code is `1` when it finds a problem, so you can run it in CI or before 
 | **Unhealthy containers** | Shows the healthcheck's last output, the reason `service_healthy` dependents never start |
 | **UFW bypass** | Docker's iptables rules sit in front of UFW, so `ufw deny` doesn't protect published ports |
 | **Compose file valid** | Shows Compose's own error |
+| **Healthy dependencies** | `depends_on: condition: service_healthy` on a service with no healthcheck fails at `compose up` (`compose config` doesn't catch it) |
 | **Unset variables** | `${DB_PASSWORD}` silently becomes an empty string |
 | **host.docker.internal** | Defined by Docker Desktop, not by Docker Engine on Linux, unless you add `host-gateway` |
 | **Ports free** | Finds what already holds a port before the container fails with `address already in use` |

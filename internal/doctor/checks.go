@@ -49,6 +49,7 @@ var Checks = []Check{
 	{"ufw", "Published ports not hidden from UFW", checkUFW},
 	{"compose-file", "Compose file valid", checkComposeFile},
 	{"compose-vars", "Compose variables set", checkComposeVars},
+	{"healthy-deps", "service_healthy dependencies have a healthcheck", checkHealthyDeps},
 	{"host-gateway", "host.docker.internal resolvable", checkHostGateway},
 	{"ports", "Published ports free", checkPorts},
 	{"bind-mounts", "Bind mount sources usable", checkBindMounts},
