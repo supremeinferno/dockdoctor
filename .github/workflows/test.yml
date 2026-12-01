@@ -265,3 +265,20 @@ jobs:
           "$GITHUB_WORKSPACE/dockdoctor" -json > listen-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("listen-fixed.json"))["findings"] if x["check"]=="listen"]; assert not f, f; print("after the fixes: no finding")'
           docker compose down
+      - name: Docker API exposed on TCP without TLS, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          exec_line=$(systemctl cat docker | grep '^ExecStart=/' | tail -1 | cut -d= -f2-)
+          echo "unit runs: $exec_line"
+          sudo mkdir -p /etc/systemd/system/docker.service.d
+          printf '[Service]\nExecStart=\nExecStart=%s -H tcp://0.0.0.0:2375 --tls=false\n' "$exec_line" | sudo tee /etc/systemd/system/docker.service.d/dd-tcp.conf
+          sudo systemctl daemon-reload; sudo systemctl reset-failed docker; sudo systemctl restart docker
+          curl -sf http://127.0.0.1:2375/version | python3 -c 'import json,sys; print("API open without TLS, version", json.load(sys.stdin)["Version"])'
+          "$GITHUB_WORKSPACE/dockdoctor" -json > api.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("api.json"))["findings"] if x["check"]=="exposed-api"]; assert f and f[0]["severity"]=="fail" and "0.0.0.0:2375" in f[0]["title"], f; print("exposed-api finding:", f[0]["title"])'
+          sudo rm /etc/systemd/system/docker.service.d/dd-tcp.conf
+          sudo systemctl daemon-reload; sudo systemctl reset-failed docker; sudo systemctl restart docker
+          ! curl -sf -m 3 http://127.0.0.1:2375/version && echo "port closed again"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > api-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("api-fixed.json"))["findings"] if x["check"]=="exposed-api"]; assert not f, f; print("after removing the tcp host: no finding")'

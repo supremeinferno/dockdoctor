@@ -38,6 +38,7 @@ type Check struct {
 var Checks = []Check{
 	{"docker-cli", "Docker CLI installed", checkCLI},
 	{"daemon", "Docker daemon reachable", checkDaemon},
+	{"exposed-api", "Docker API not open on the network without TLS", checkExposedAPI},
 	{"snap", "Docker not installed as a snap", checkSnap},
 	{"compose", "Compose v2 installed", checkCompose},
 	{"disk", "Free space for Docker", checkDisk},
