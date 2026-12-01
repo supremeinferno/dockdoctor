@@ -129,6 +129,7 @@ type Facts struct {
 	GOOS string
 	Home string
 	Dir  string // where dockdoctor runs; paths under it are shown relative
+	Now  time.Time
 
 	DockerPath string // resolved path of the docker CLI, "" when not installed
 	DaemonErr  string // why the daemon could not be reached, "" when it answered
@@ -152,6 +153,10 @@ type Facts struct {
 	// FileMounts are the single-file bind mounts of running containers that
 	// could be compared with what the container sees (Linux, needs root).
 	FileMounts []FileMount
+
+	// Listeners are the TCP ports each running container listens on, by
+	// container name, read from /proc/<pid>/net/tcp (Linux).
+	Listeners map[string][]Listener
 
 	// Docker Desktop for Mac: folders it may bind-mount, and whether they came
 	// from its settings file (false means the documented defaults).
@@ -230,12 +235,13 @@ type Container struct {
 		Destination string `json:"Destination"`
 	} `json:"Mounts"`
 	State struct {
-		Pid        int    `json:"Pid"`
-		Status     string `json:"Status"`
-		Running    bool   `json:"Running"`
-		Restarting bool   `json:"Restarting"`
-		OOMKilled  bool   `json:"OOMKilled"`
-		ExitCode   int    `json:"ExitCode"`
+		Pid        int       `json:"Pid"`
+		StartedAt  time.Time `json:"StartedAt"`
+		Status     string    `json:"Status"`
+		Running    bool      `json:"Running"`
+		Restarting bool      `json:"Restarting"`
+		OOMKilled  bool      `json:"OOMKilled"`
+		ExitCode   int       `json:"ExitCode"`
 		Health     *struct {
 			Status string `json:"Status"`
 			Log    []struct {
@@ -416,7 +422,7 @@ var composeFileNames = []string{"compose.yaml", "compose.yml", "docker-compose.y
 // Gather collects facts. composeFiles may be empty, in which case a Compose
 // file in sys.Dir is used when there is one.
 func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
-	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir, Owner: sys.Owner, FSType: sys.FSType}
+	f := &Facts{GOOS: sys.GOOS, Home: sys.Home, Dir: sys.Dir, Now: time.Now(), PortInUse: sys.PortInUse, Exists: sys.Exists, IsDir: sys.IsDir, Owner: sys.Owner, FSType: sys.FSType}
 
 	path, err := sys.LookPath("docker")
 	if err != nil {
@@ -456,6 +462,7 @@ func Gather(ctx context.Context, sys System, composeFiles []string) *Facts {
 		if f.Info != nil {
 			gatherVPN(ctx, sys, f)
 			gatherFileMounts(sys, f)
+			gatherListeners(sys, f)
 			if _, err := sys.LookPath("systemctl"); err == nil && !f.Info.Rootless() && !f.snapDocker() {
 				out, _, _ := sys.Run(ctx, "systemctl", "is-enabled", "docker")
 				f.DockerBootState = strings.TrimSpace(firstLine(out))

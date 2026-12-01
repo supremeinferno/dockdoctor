@@ -237,3 +237,31 @@ jobs:
           sudo "$GITHUB_WORKSPACE/dockdoctor" -json > fm-fixed.json || [ $? -eq 1 ]
           python3 -c 'import json; f=[x for x in json.load(open("fm-fixed.json"))["findings"] if x["check"]=="file-mounts"]; assert not f, f; print("after the suggested fix: no finding")'
           docker compose down
+      - name: App listening on localhost or the wrong port, on a real daemon
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/listen" && cd "$RUNNER_TEMP/listen"
+          # the classic: the app binds 127.0.0.1 inside the container
+          printf 'services:\n  web:\n    image: busybox:1.36\n    command: httpd -f -p 127.0.0.1:80\n    ports: ["18090:80"]\n  api:\n    image: busybox:1.36\n    command: httpd -f -p 3000\n    ports: ["18091:8080"]\n' > compose.yaml
+          docker compose up -d && sleep 2
+          ! curl -sf -m 3 http://127.0.0.1:18090/ && echo "18090: no answer, as expected"
+          "$GITHUB_WORKSPACE/dockdoctor" -json > listen.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("listen.json"))["findings"] if x["check"]=="listen"]; assert any("localhost" in x["title"] and "web" in x["title"] for x in f), f; print("\n".join("listen finding: "+x["title"] for x in f))'
+          # the wrong container port only counts once the app had time to start
+          sleep 62
+          "$GITHUB_WORKSPACE/dockdoctor" -json > listen2.json || [ $? -eq 1 ]
+          python3 - <<'PY'
+          import json
+          f = [x for x in json.load(open("listen2.json"))["findings"] if x["check"] == "listen"]
+          w = [x for x in f if "Nothing listens on port 8080" in x["title"]]
+          assert w and '"18091:3000"' in w[0]["fix"][2], f
+          print("listen finding:", w[0]["title"], "->", w[0]["fix"][2].strip())
+          PY
+          # apply both fixes
+          printf 'services:\n  web:\n    image: busybox:1.36\n    command: httpd -f -p 0.0.0.0:80\n    ports: ["18090:80"]\n  api:\n    image: busybox:1.36\n    command: httpd -f -p 3000\n    ports: ["18091:3000"]\n' > compose.yaml
+          docker compose up -d && sleep 2
+          curl -s -m 3 -o /dev/null -w '18090: HTTP %{http_code}\n' http://127.0.0.1:18090/
+          curl -s -m 3 -o /dev/null -w '18091: HTTP %{http_code}\n' http://127.0.0.1:18091/
+          "$GITHUB_WORKSPACE/dockdoctor" -json > listen-fixed.json || [ $? -eq 1 ]
+          python3 -c 'import json; f=[x for x in json.load(open("listen-fixed.json"))["findings"] if x["check"]=="listen"]; assert not f, f; print("after the fixes: no finding")'
+          docker compose down
